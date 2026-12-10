@@ -132,17 +132,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
  </header>
 
  <aside class="pane left">
-  <h2>Reference photo</h2>
-  <label class="drop" id="drop"><input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>Drop a photo here or click<br><small>JPG · PNG · WebP</small></label>
-  <div class="imgwrap" id="imgwrap" hidden><img id="refimg" alt="Reference photo"><div class="loupe" id="loupe"></div></div>
-  <p class="note" id="exifInfo" hidden></p>
-  <div class="row" style="margin-top:6px" id="imgtools2" hidden>
-   <label class="note" for="lz">Loupe</label>
-   <select id="lz" class="btn"><option>2</option><option selected>3</option><option>5</option><option>8</option></select>
-   <button class="btn" id="clearimg">Remove</button>
-  </div>
-  <div class="status" id="status"></div>
-  <div class="pvhead"><h2>Camera preview</h2><div class="row"><button class="btn" id="pvOrient" aria-pressed="false">Portrait</button><button class="btn" id="pvBig">Large</button><button class="btn" id="pvPng">PNG</button></div></div>
+  <div class="pvhead" style="margin-top:0"><h2>Camera preview</h2><div class="row"><button class="btn" id="pvOrient" aria-pressed="false">Portrait</button><button class="btn" id="pvBig">Large</button><button class="btn" id="pvPng">PNG</button></div></div>
   <div class="pvbox" id="pvbox"><span class="pvbusy" id="pvbusy">rendering …</span></div>
   <p class="note" id="pvnote">Neutral mannequin, computed in your browser: light falloff by the inverse-square law, shadow softness from modifier size and distance, exposure from the aperture. Set the pose in the inspector when the subject is selected.</p>
   <div class="rep" id="report">
@@ -186,7 +176,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <div class="modal" id="pvModal" role="dialog" aria-modal="true" aria-label="Camera preview large">
  <div class="pvbig">
   <div class="row" style="justify-content:space-between"><h3 style="margin:0">Camera preview</h3><div class="row"><button class="btn" id="pvOrient2">Portrait/Landscape</button><button class="btn" id="pvClose">Close</button></div></div>
-  <div class="pvcols"><figure><div class="pvbox" id="pvBigBox"></div><figcaption>Computed preview</figcaption></figure><figure id="pvRefFig" hidden><img id="pvRef" alt="Reference photo"><figcaption>Reference photo</figcaption></figure></div>
+  <div class="pvcols"><figure><div class="pvbox" id="pvBigBox"></div><figcaption>Computed preview</figcaption></figure></div>
  </div>
 </div>
 <div id="toast" role="status"></div>
@@ -579,31 +569,6 @@ $('#jsonFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if
 function normItem(r){if(!r||!GEAR[r.type])return null;const it=mk(r.type);for(const k of Object.keys(it)){if(r[k]==null)continue;it[k]=typeof it[k]==='number'?(+r[k]||0):String(r[k])}it.id=uid();return it}
 function loadObj(o){state.items=(o.items||[]).map(normItem).filter(Boolean);state.title=String(o.title||'Setup');state.report=Object.assign({env:'',cam:'',key:'',shadow:'',fill:''},o.report||{});for(const k in state.report)state.report[k]=String(state.report[k]??'');ui.sel=null;$('#title').value=state.title;syncReport();fitView();renderAll();commit()}
 
-/* ---------- Reference image + loupe ---------- */
-let imgData=null;
-const drop=$('#drop');
-['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
-['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
-drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)loadImage(f)});
-$('#file').onchange=e=>{const f=e.target.files[0];if(f)loadImage(f);e.target.value=''};
-function loadImage(f){if(!/^image\/(jpeg|png|webp)$/.test(f.type))return status('Please use JPG, PNG or WebP.',true);exif=null;f.arrayBuffer().then(b=>{exif=readExif(b);const e=$('#exifInfo');e.textContent=exifText();e.hidden=false}).catch(()=>{});const r=new FileReader();r.onload=()=>{imgData={url:r.result,type:f.type,name:f.name};$('#refimg').src=r.result;$('#imgwrap').hidden=false;$('#imgtools2').hidden=false;drop.hidden=true;$('#pvRef').src=r.result;$('#pvRefFig').hidden=false;status('Photo loaded – it stays in your browser and is never uploaded. Use it as a reference while you build the plot; hover for the loupe.')};r.readAsDataURL(f)}
-$('#clearimg').onclick=()=>{imgData=null;exif=null;$('#exifInfo').hidden=true;$('#imgtools2').hidden=true;$('#pvRefFig').hidden=true;$('#imgwrap').hidden=true;drop.hidden=false;status('')};
-const wrap=$('#imgwrap'),lp=$('#loupe');
-wrap.addEventListener('pointermove',e=>{if(!imgData)return;const r=wrap.getBoundingClientRect();const z=+$('#lz').value;const x=e.clientX-r.left,y=e.clientY-r.top;lp.style.display='block';lp.style.left=(x-85)+'px';lp.style.top=(y-85)+'px';lp.style.backgroundImage=`url("${imgData.url}")`;lp.style.backgroundSize=`${r.width*z}px ${r.height*z}px`;lp.style.backgroundPosition=`${-(x*z-85)}px ${-(y*z-85)}px`});
-wrap.addEventListener('pointerleave',()=>{lp.style.display='none'});
-function status(t,err){const s=$('#status');s.textContent=t;s.classList.toggle('err',!!err)}
-
-/* ---------- EXIF (local, no upload) ---------- */
-let exif=null;
-function readExif(buf){try{const v=new DataView(buf);if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;let o=2;
- while(o<v.byteLength-10){const m=v.getUint16(o);if((m&0xFF00)!==0xFF00)break;const len=v.getUint16(o+2);if(m===0xFFE1&&v.getUint32(o+4)===0x45786966)return parseTiff(v,o+10);o+=2+len}}catch(e){}return null}
-function parseTiff(v,t){const le=v.getUint16(t)===0x4949;const u16=p=>v.getUint16(p,le),u32=p=>v.getUint32(p,le);
- const rd=ifd=>{const tags={};if(!ifd||t+ifd+2>v.byteLength)return tags;const n=u16(t+ifd);for(let i=0;i<n;i++){const e=t+ifd+2+i*12;if(e+12>v.byteLength)break;const tag=u16(e),type=u16(e+2),cnt=u32(e+4),off=e+8;let val;
-  if(type===3)val=u16(off);else if(type===4)val=u32(off);else if(type===5||type===10){const p=t+u32(off);val=u32(p)/(u32(p+4)||1)}else if(type===12){val=v.getFloat64(t+u32(off),le)}else if(type===11){val=v.getFloat32(off,le)}else if(type===2){const p=cnt>4?t+u32(off):off;let s='';for(let k=0;k<cnt-1&&p+k<v.byteLength;k++)s+=String.fromCharCode(v.getUint8(p+k));val=s.replace(/\0/g,'').trim()}tags[tag]=val}return tags};
- const i0=rd(u32(t+4)),ex=rd(i0[0x8769]);return{model:[i0[0x010F],i0[0x0110]].filter(Boolean).join(' '),f:ex[0x920A],f35:ex[0xA405],N:ex[0x829D],exp:ex[0x829A],iso:ex[0x8827],lens:ex[0xA434]}}
-function exifFocal(){if(!exif)return null;if(exif.f35)return exif.f35;if(exif.f&&exif.f>=14)return Math.round(exif.f);return null}
-function exifText(){if(!exif)return'No camera data (EXIF) in this photo.';const p=[];if(exif.model)p.push(exif.model);if(exif.f)p.push(Math.round(exif.f)+' mm'+(exif.f35&&exif.f35!==Math.round(exif.f)?` (FF ${exif.f35} mm)`:''));if(exif.N)p.push('f/'+(+exif.N.toFixed(1)));if(exif.exp)p.push(exif.exp<1?'1/'+Math.round(1/exif.exp)+' s':exif.exp+' s');if(exif.iso)p.push('ISO '+exif.iso);
- return p.length?'EXIF: '+p.join(' · ')+(exif.f&&!exif.f35&&exif.f<14?' – phone/compact without full-frame value':''):'EXIF without camera data.'}
 /* ---------- 3D camera preview: WebGL2 ray-marched mannequin, no AI ---------- */
 const PV={ok:false,portrait:false,big:false,last:'',t:0,gl:null};
 const PV_VS=`#version 300 es
@@ -725,7 +690,7 @@ function pvScene(){const P=[],L=[];const S=subj();if(S)buildMannequin(S,P);const
  return{P,L:L.slice(0,12),mn,mb}}
 
 function pvInit(){const cv=document.createElement('canvas');const gl=cv.getContext('webgl2',{preserveDrawingBuffer:true,antialias:false});
- if(!gl){$('#pvnote').textContent='Your browser does not support WebGL2 – the camera preview is not available here.';return}
+ if(!gl){$('#pvnote').textContent='The 3D camera preview needs WebGL2. Please turn on hardware/graphics acceleration in your browser settings and reload the page.';return}
  const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s};
  try{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,PV_VS));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,PV_FS));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));PV.prog=p}
  catch(e){$('#pvnote').textContent='Preview could not start: '+e.message;return}
